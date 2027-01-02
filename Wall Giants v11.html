@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Wall Giants v11</title>
+  <!-- Load Three.js from CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #7c8999;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    #game-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Crosshair reticle */
+    #crosshair {
+      position: fixed;
+      top: 46%;
+      left: 50%;
+      width: 10px;
+      height: 10px;
+      transform: translate(-50%, -50%);
+      border: 2px solid rgba(57, 255, 20, 0.9);
+      border-radius: 50%;
+      box-shadow: 0 0 6px rgba(57, 255, 20, 0.8);
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    /* Subtle orange-red aura when in Titan form */
+    #titan-aura {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, transparent 48%, rgba(255, 92, 0, 0.42) 100%);
+      transition: opacity 0.25s ease;
+      z-index: 10;
+    }
+    #titan-aura.active {
+      opacity: 1;
+    }
+
+    /* Top status pill */
+    #status-bar {
+      position: fixed;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 6px 12px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      backdrop-filter: blur(6px);
+      z-index: 20;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+
+    /* Toast notification */
+    #toast {
+      position: fixed;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(17, 24, 39, 0.92);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 50;
+      text-align: center;
+      max-width: 90vw;
+    }
+    #toast.show {
+      opacity: 1;
+    }
+
+    /* Bottom HUD matching the crisp white rounded buttons layout */
+    #hud-bottom {
+      position: fixed;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(98vw, 560px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 30;
+      pointer-events: none;
+    }
+
+    .hud-row {
+      display: flex;
+      justify-content: flex-start;
+      flex-wrap: nowrap;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .hud-btn {
+      pointer-events: auto;
+      appearance: none;
+      border: 1px solid rgba(0, 0, 0, 0.22);
+      background: #ffffff;
+      color: #111827;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 11px;
+      border-radius: 6px;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.22);
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.12s ease, color 0.12s ease;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+
+    .hud-btn:active {
+      transform: scale(0.95);
+      background: #e5e7eb;
+    }
+
+    .hud-btn.active {
+      background: #111827;
+      color: #4ade80;
+      border-color: #4ade80;
+    }
+
+    .hud-btn.titan-active {
+      background: #ea580c;
+      color: #ffffff;
+      border-color: #fed7aa;
+    }
+
+    /* Floating overlays (Quests & Mod Menu) */
+    .overlay-panel {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: min(90vw, 340px);
+      background: rgba(17, 24, 39, 0.94);
+      color: #f9fafb;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(10px);
+      z-index: 40;
+      display: none;
+    }
+    .overlay-panel.open {
+      display: block;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      color: #fde047;
+    }
+
+    .close-btn {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      width: 28px;
+      height: 28px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .quest-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .quest-item.done {
+      color: #4ade80;
+      background: rgba(74, 222, 128, 0.12);
+      text-decoration: line-through;
+    }
+
+    .mod-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+    }
+    .mod-item:last-child {
+      border-bottom: none;
+    }
+
+    .mod-action-btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mod-action-btn.on {
+      background: #16a34a;
+    }
+
+    @media (max-width: 480px) {
+      .hud-btn {
+        font-size: 12px;
+        padding: 8px 9px;
+      }
+      .hud-row {
+        gap: 5px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="game-container"></div>
+  <div id="crosshair"></div>
+  <div id="titan-aura"></div>
+
+  <div id="status-bar">
+    <span id="hud-kills">Kills: 0</span>
+    <span>|</span>
+    <span id="hud-titans">Titans: 0</span>
+    <span>|</span>
+    <span id="hud-mode">Human</span>
+  </div>
+
+  <div id="toast"></div>
+
+  <!-- Quests Overlay -->
+  <div id="quests-panel" class="overlay-panel">
+    <div class="panel-header">
+      <span class="panel-title">QUESTS</span>
+      <button class="close-btn" id="close-quests">&times;</button>
+    </div>
+    <div id="quests-list"></div>
+  </div>
+
+  <!-- Mod Menu Overlay -->
+  <div id="mod-panel" class="overlay-panel">
+    <div class="panel-header">
+      <span class="panel-title">ApeOS Mod Menu</span>
+      <button class="close-btn" id="close-mod">&times;</button>
+    </div>
+    <div class="mod-item">
+      <span>Speed Boost</span>
+      <button class="mod-action-btn" id="mod-speed">OFF</button>
+    </div>
+    <div class="mod-item">
+      <span>Low Gravity</span>
+      <button class="mod-action-btn" id="mod-gravity">OFF</button>
+    </div>
+    <div class="mod-item">
+      <span>Infinite Grapple Range</span>
+      <button class="mod-action-btn" id="mod-range">OFF</button>
+    </div>
+    <div class="mod-item">
+      <span>Auto-Kill Radius</span>
+      <button class="mod-action-btn" id="mod-autokill">OFF</button>
+    </div>
+    <div class="mod-item">
+      <span>Reset Position</span>
+      <button class="mod-action-btn" id="mod-reset">RESET</button>
+    </div>
+    <div class="mod-item">
+      <span>Spawn Titan</span>
+      <button class="mod-action-btn" id="mod-spawn">SPAWN</button>
+    </div>
+  </div>
+
+  <!-- Bottom HUD Buttons -->
+  <div id="hud-bottom">
+    <div class="hud-row">
+      <button class="hud-btn" id="btn-vr">ENTER VR</button>
+      <button class="hud-btn" id="btn-walk">Walk</button>
+      <button class="hud-btn" id="btn-jump">Jump</button>
+      <button class="hud-btn" id="btn-grapple">Grapple</button>
+      <button class="hud-btn" id="btn-sheathe">Sheathe</button>
+    </div>
+    <div class="hud-row">
+      <button class="hud-btn" id="btn-bite">Bite hand (B)</button>
+      <button class="hud-btn" id="btn-quests">Quests</button>
+      <button class="hud-btn" id="btn-mod">Mod menu</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // WALL GIANTS v11 - Single-File 3D WebXR Browser Game
+    // =========================================================================
+
+    const container = document.getElementById('game-container');
+    const toastEl = document.getElementById('toast');
+    const titanAuraEl = document.getElementById('titan-aura');
+    const hudKillsEl = document.getElementById('hud-kills');
+    const hudTitansEl = document.getElementById('hud-titans');
+    const hudModeEl = document.getElementById('hud-mode');
+
+    let toastTimer = null;
+    function showToast(msg, duration = 2200) {
+      toastEl.textContent = msg;
+      toastEl.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+    }
+
+    // -------------------------------------------------------------------------
+    // Procedural Canvas Textures (zero external image dependencies)
+    // -------------------------------------------------------------------------
+    function makeCanvasTexture(width, height, drawFn, repeatX = 1, repeatY = 1) {
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d');
+      drawFn(ctx, width, height);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      return tex;
+    }
+
+    // Cobblestone ground texture
+    const cobbleTex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#6f6c66';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 8;
+      const cols = 6;
+      const rh = h / rows;
+      const cw = w / cols;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * (cw / 2);
+        for (let c = -1; c <= cols; c++) {
+          const shade = 115 + Math.floor(Math.random() * 48);
+          const warm = Math.floor(Math.random() * 16);
+          ctx.fillStyle = `rgb(${shade + warm}, ${shade + 4}, ${shade - 4})`;
+          ctx.fillRect(c * cw + offset + 2, r * rh + 2, cw - 4, rh - 4);
+        }
+      }
+    }, 18, 18);
+
+    // Stone wall brick texture
+    const stoneWallTex = makeCanvasTexture(256, 256, (ctx, w, h) => {
+      ctx.fillStyle = '#5c5e63';
+      ctx.fillRect(0, 0, w, h);
+      const rows = 8;
+      const rh = h / rows;
+      for (let r = 0; r < rows; r++) {
+        const cols = 4;
+        const cw = w / cols;
+        const offset = (r % 2) * (cw / 2);
+        for (let c = -1; c <= cols; c++) {
+          const g = 118 + Math.floor(Math.random() * 34);
+          ctx.fillStyle = `rgb(${g}, ${g + 1}, ${g + 4})`;
+          ctx.fillRect(c * cw + offset + 2, r * rh + 2, cw - 4, rh - 4);
+        }
+      }
+    }, 6, 3);
+
+    // ApeOS CRT Terminal texture
+    const apeOsTex = makeCanvasTexture(512, 512, (ctx, w, h) => {
+      ctx.fillStyle = '#0c100d';
+      ctx.fillRect(0, 0, w, h);
+      // subtle scanlines
+      ctx.fillStyle = 'rgba(0,255,65,0.05)';
+      for (let y = 0; y < h; y += 6) ctx.fillRect(0, y, w, 2);
+
+      ctx.strokeStyle = '#33ff66';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(18, 18, w - 36, h - 36);
+
+      ctx.fillStyle = '#e5e7eb';
+      ctx.font = 'bold 42px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('ApeOS', w / 2, 95);
+
+      ctx.fillStyle = '#facc15';
+      ctx.font = 'bold 28px monospace';
+      ctx.fillText('CODE', w / 2, 145);
+
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 44px monospace';
+      ctx.fillText('OFFLINE', w / 2, 210);
+
+      ctx.fillStyle = '#86efac';
+      ctx.font = '20px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText('> ROOM: WALL_GIANTS_V11', 48, 285);
+      ctx.fillText('> PLAYERS ONLINE: 1', 48, 322);
+      ctx.fillText('> GRAPPLE: LIGHT SWING', 48, 359);
+      ctx.fillText('> WALL GRIP: FULL', 48, 396);
+      ctx.fillText('> STATUS: READY', 48, 433);
+    }, 1, 1);
+
+    // Quests sign board texture
+    const questSignTex = makeCanvasTexture(512, 384, (ctx, w, h) => {
+      ctx.fillStyle = '#2d1c10';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#7c5333';
+      ctx.lineWidth = 12;
+      ctx.strokeRect(8, 8, w - 16, h - 16);
+
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 42px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('QUESTS', w / 2, 62);
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.textAlign = 'left';
+      const lines = [
+        '• Kill 1 Titan',
+        '• Kill 5 Titans',
+        '• Kill a Titan as a Titan',
+        '• Kill a huge boss (Titan)',
+        '• Kill 25 Titans'
+      ];
+      lines.forEach((line, i) => ctx.fillText(line, 42, 128 + i * 48));
+    }, 1, 1);
+
+    // Timber-framed plaster texture generator
+    function createHouseWallTex(baseColor) {
+      return makeCanvasTexture(256, 256, (ctx, w, h) => {
+        ctx.fillStyle = baseColor;
+        ctx.fillRect(0, 0, w, h);
+        ctx.strokeStyle = '#3b281a';
+        ctx.lineWidth = 18;
+        ctx.strokeRect(0, 0, w, h);
+        // Cross beams
+        ctx.beginPath();
+        ctx.moveTo(0, h / 2);
+        ctx.lineTo(w, h / 2);
+        ctx.moveTo(w / 2, 0);
+        ctx.lineTo(w / 2, h);
+        ctx.stroke();
+
+        ctx.lineWidth = 10;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(w / 2, h / 2);
+        ctx.moveTo(w, 0);
+        ctx.lineTo(w / 2, h / 2);
+        ctx.stroke();
+      }, 1, 1);
+    }
+
+    // -------------------------------------------------------------------------
+    // Scene, Camera, Renderer
+    // -------------------------------------------------------------------------
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8896a8);
+    scene.fog = new THREE.FogExp2(0x8896a8, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 350);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.xr.enabled = true;
+    container.appendChild(renderer.domElement);
+
+    // Player rig
+    const playerRig = new THREE.Group();
+    const START_POS = new THREE.Vector3(0, 1.7, 30);
+    playerRig.position.copy(START_POS);
+    playerRig.add(camera);
+    scene.add(playerRig);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xdce6f2, 0x5c5346, 0.95);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff4e0, 0.85);
+    dirLight.position.set(40, 80, 35);
+    scene.add(dirLight);
+
+    // Collidable & grappleable meshes
+    const solidMeshes = [];
+    const wallColliders = []; // { box: THREE.Box3 }
+
+    function addSolidMesh(mesh, isWallCollider = true) {
+      scene.add(mesh);
+      solidMeshes.push(mesh);
+      if (isWallCollider) {
+        mesh.updateMatrixWorld(true);
+        wallColliders.push(new THREE.Box3().setFromObject(mesh));
+      }
+      return mesh;
+    }
+
+    // Ground
+    const groundMat = new THREE.MeshLambertMaterial({ map: cobbleTex });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+    solidMeshes.push(ground);
+
+    // -------------------------------------------------------------------------
+    // Towering Stone Castle Walls
+    // -------------------------------------------------------------------------
+    const outerWallMat = new THREE.MeshLambertMaterial({ map: stoneWallTex });
+    function buildOuterWall(x, z, w, d) {
+      const h = 34;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), outerWallMat);
+      wall.position.set(x, h / 2, z);
+      addSolidMesh(wall);
+
+      // Battlements / crenellations
+      const count = Math.floor(Math.max(w, d) / 6);
+      for (let i = 0; i < count; i++) {
+        const b = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.5, 2.6), outerWallMat);
+        if (w > d) {
+          b.position.set(x - w / 2 + 3 + i * 6, h + 1.25, z);
+        } else {
+          b.position.set(x, h + 1.25, z - d / 2 + 3 + i * 6);
+        }
+        scene.add(b);
+      }
+    }
+    buildOuterWall(0, -60, 128, 8);
+    buildOuterWall(0, 60, 128, 8);
+    buildOuterWall(-60, 0, 8, 128);
+    buildOuterWall(60, 0, 8, 128);
+
+    // -------------------------------------------------------------------------
+    // Starting Stone Archway Alcove & ApeOS CRT Computer Desk
+    // -------------------------------------------------------------------------
+    const archMat = new THREE.MeshLambertMaterial({ map: stoneWallTex });
+    // Left & right pillars
+    const pLeft = new THREE.Mesh(new THREE.BoxGeometry(4, 10, 12), archMat);
+    pLeft.position.set(-7, 5, 30);
+    addSolidMesh(pLeft);
+
+    const pRight = new THREE.Mesh(new THREE.BoxGeometry(4, 10, 12), archMat);
+    pRight.position.set(7, 5, 30);
+    addSolidMesh(pRight);
+
+    // Ceiling beam over alcove
+    const roofBeam = new THREE.Mesh(new THREE.BoxGeometry(18, 2.5, 12), new THREE.MeshLambertMaterial({ color: 0x4b3322 }));
+    roofBeam.position.set(0, 10.5, 30);
+    addSolidMesh(roofBeam);
+
+    // Back wall behind spawn
+    const alcoveBack = new THREE.Mesh(new THREE.BoxGeometry(18, 12, 2), archMat);
+    alcoveBack.position.set(0, 6, 36.5);
+    addSolidMesh(alcoveBack);
+
+    // Wooden desk & ApeOS CRT Monitor
+    const woodDarkMat = new THREE.MeshLambertMaterial({ color: 0x4a301e });
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.25, 1.8), woodDarkMat);
+    deskTop.position.set(-3.4, 1.0, 29.2);
+    scene.add(deskTop);
+
+    [-4.8, -2.0].forEach(lx => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.0, 1.5), woodDarkMat);
+      leg.position.set(lx, 0.5, 29.2);
+      scene.add(leg);
+    });
+
+    const crtCase = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.4, 1.1), new THREE.MeshLambertMaterial({ color: 0xc2b89f }));
+    crtCase.position.set(-3.4, 1.82, 29.2);
+    crtCase.rotation.y = Math.PI / 5;
+    scene.add(crtCase);
+
+    const crtScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.42, 1.14),
+      new THREE.MeshBasicMaterial({ map: apeOsTex })
+    );
+    crtScreen.position.set(0, 0.02, 0.56);
+    crtCase.add(crtScreen);
+
+    // -------------------------------------------------------------------------
+    // Timber-Framed Medieval Houses
+    // -------------------------------------------------------------------------
+    const roofColors = [0x8b3a2b, 0x5c3a21, 0x475569];
+    const plasterColors = ['#f0e6c8', '#e6d7a8', '#e5e7eb'];
+
+    function buildHouse(x, z, w, h, d, rotY = 0, styleIdx = 0) {
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+
+      const wallTex = createHouseWallTex(plasterColors[styleIdx % plasterColors.length]);
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshLambertMaterial({ map: wallTex })
+      );
+      base.position.y = h / 2;
+      group.add(base);
+
+      // Pitched roof
+      const roofGeo = new THREE.ConeGeometry(Math.max(w, d) * 0.78, h * 0.55, 4);
+      const roof = new THREE.Mesh(
+        roofGeo,
+        new THREE.MeshLambertMaterial({ color: roofColors[styleIdx % roofColors.length] })
+      );
+      roof.position.y = h + h * 0.27;
+      roof.rotation.y = Math.PI / 4;
+      group.add(roof);
+
+      // Chimney
+      const chimney = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 3.2, 1.2),
+        new THREE.MeshLambertMaterial({ color: 0x6b7280 })
+      );
+      chimney.position.set(w * 0.24, h + h * 0.35, -d * 0.15);
+      group.add(chimney);
+
+      // Green shutters & flower boxes on front face
+      const shutterMat = new THREE.MeshLambertMaterial({ color: 0x1e5631 });
+      const winMat = new THREE.MeshBasicMaterial({ color: 0x1f2937 });
+      const boxMat = new THREE.MeshLambertMaterial({ color: 0x5c3a21 });
+      const flowerMat = new THREE.MeshLambertMaterial({ color: 0xef4444 });
+
+      [-w * 0.22, w * 0.22].forEach(wx => {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 0.18), winMat);
+        win.position.set(wx, h * 0.55, d / 2 + 0.06);
+        group.add(win);
+
+        const sL = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.6, 0.2), shutterMat);
+        sL.position.set(wx - 0.95, h * 0.55, d / 2 + 0.08);
+        group.add(sL);
+
+        const sR = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.6, 0.2), shutterMat);
+        sR.position.set(wx + 0.95, h * 0.55, d / 2 + 0.08);
+        group.add(sR);
+
+        const fbox = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.35, 0.5), boxMat);
+        fbox.position.set(wx, h * 0.55 - 0.95, d / 2 + 0.25);
+        group.add(fbox);
+
+        const flower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.28, 0.32), flowerMat);
+        flower.position.set(wx, h * 0.55 - 0.68, d / 2 + 0.25);
+        group.add(flower);
+      });
+
+      scene.add(group);
+      // Register solid mesh for grapple & collision
+      group.updateMatrixWorld(true);
+      solidMeshes.push(base);
+      wallColliders.push(new THREE.Box3().setFromObject(base));
+    }
+
+    buildHouse(0, -18, 16, 10, 12, 0, 0);
+    buildHouse(-26, -12, 13, 12, 12, Math.PI / 2.2, 1);
+    buildHouse(26, -12, 13, 11, 12, -Math.PI / 2.2, 2);
+    buildHouse(-28, 12, 12, 9, 11, Math.PI / 2, 0);
+    buildHouse(28, 12, 12, 10, 11, -Math.PI / 2, 1);
+    buildHouse(-20, -38, 14, 13, 12, 0.2, 2);
+    buildHouse(20, -38, 14, 12, 12, -0.2, 1);
+
+    // -------------------------------------------------------------------------
+    // Street Lamps with Glowing Yellow Lantern Tops
+    // -------------------------------------------------------------------------
+    function buildLamp(x, z) {
+      const post = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 4.6, 0.32),
+        new THREE.MeshLambertMaterial({ color: 0x3b281a })
+      );
+      post.position.set(x, 2.3, z);
+      scene.add(post);
+
+      const lantern = new THREE.Mesh(
+        new THREE.BoxGeometry(0.75, 0.75, 0.75),
+        new THREE.MeshBasicMaterial({ color: 0xfde047 })
+      );
+      lantern.position.set(x, 4.85, z);
+      scene.add(lantern);
+
+      const pt = new THREE.PointLight(0xfde047, 0.55, 14);
+      pt.position.set(x, 4.8, z);
+      scene.add(pt);
+    }
+    buildLamp(-8, 14);
+    buildLamp(8, 14);
+    buildLamp(-10, -2);
+    buildLamp(10, -2);
+    buildLamp(-14, -22);
+    buildLamp(14, -22);
+
+    // Wooden crates/tables in plaza
+    function buildCrate(x, z) {
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(1.8, 1.4, 1.8),
+        new THREE.MeshLambertMaterial({ color: 0x6b4423 })
+      );
+      crate.position.set(x, 0.7, z);
+      addSolidMesh(crate);
+    }
+    buildCrate(-11, 8);
+    buildCrate(12, 6);
+    buildCrate(-15, -6);
+
+    // Posted wooden QUESTS sign outside archway
+    const signPost = new THREE.Mesh(
+      new THREE.BoxGeometry(0.35, 3.6, 0.35),
+      woodDarkMat
+    );
+    signPost.position.set(-7.5, 1.8, 18.5);
+    scene.add(signPost);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 2.7, 0.2),
+      [
+        woodDarkMat, woodDarkMat, woodDarkMat, woodDarkMat,
+        new THREE.MeshBasicMaterial({ map: questSignTex }),
+        woodDarkMat
+      ]
+    );
+    signBoard.position.set(-7.5, 3.3, 18.5);
+    signBoard.rotation.y = 0.25;
+    scene.add(signBoard);
+
+    // -------------------------------------------------------------------------
+    // Stylized Gorilla/Ape Hands + Twin Silver ODM Blades
+    // -------------------------------------------------------------------------
+    const apeSkinMat = new THREE.MeshLambertMaterial({ color: 0x6f4528 });
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, metalness: 0.75, roughness: 0.25 });
+    const handleMat = new THREE.MeshLambertMaterial({ color: 0x1f2937 });
+
+    let bladesSheathed = false;
+
+    function createHandWithBlade(side) {
+      const handGroup = new THREE.Group();
+      handGroup.position.set(side * 0.42, -0.34, -0.58);
+
+      // Stylized fist / palm
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.26), apeSkinMat);
+      handGroup.add(palm);
+
+      // Forearm extending back
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, 0.45), apeSkinMat);
+      arm.position.set(side * 0.04, -0.05, 0.3);
+      handGroup.add(arm);
+
+      // ODM Blade
+      const bladeGroup = new THREE.Group();
+      const grip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.24), handleMat);
+      bladeGroup.add(grip);
+
+      const steel = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.075, 1.05), bladeMat);
+      steel.position.set(0, 0.01, -0.62);
+      bladeGroup.add(steel);
+
+      bladeGroup.position.set(0, 0.02, -0.05);
+      bladeGroup.rotation.y = side * -0.14;
+      handGroup.add(bladeGroup);
+
+      return { handGroup, bladeGroup };
+    }
+
+    const leftHand = createHandWithBlade(-1);
+    const rightHand = createHandWithBlade(1);
+    camera.add(leftHand.handGroup);
+    camera.add(rightHand.handGroup);
+
+    // -------------------------------------------------------------------------
+    // Green Square Trajectory / Breadcrumb Markers
+    // -------------------------------------------------------------------------
+    const MARKER_COUNT = 10;
+    const markerGeo = new THREE.BoxGeometry(0.09, 0.09, 0.09);
+    const markerMat = new THREE.MeshBasicMaterial({ color: 0x39ff14 });
+    const leftMarkers = [];
+    const rightMarkers = [];
+
+    for (let i = 0; i < MARKER_COUNT; i++) {
+      const lm = new THREE.Mesh(markerGeo, markerMat);
+      const rm = new THREE.Mesh(markerGeo, markerMat);
+      scene.add(lm);
+      scene.add(rm);
+      leftMarkers.push(lm);
+      rightMarkers.push(rm);
+    }
+
+    // Active grapple tether lines
+    const lineMat = new THREE.LineBasicMaterial({ color: 0x4ade80, linewidth: 2 });
+    const leftLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const rightLineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+    const leftLine = new THREE.Line(leftLineGeo, lineMat);
+    const rightLine = new THREE.Line(rightLineGeo, lineMat);
+    leftLine.visible = false;
+    rightLine.visible = false;
+    scene.add(leftLine);
+    scene.add(rightLine);
+
+    // -------------------------------------------------------------------------
+    // Low-Poly Roaming Titans & Boss Titan
+    // -------------------------------------------------------------------------
+    const titans = [];
+    const titanSkinMat = new THREE.MeshLambertMaterial({ color: 0xe6b89c });
+    const bossSkinMat = new THREE.MeshLambertMaterial({ color: 0xc26d51 });
+
+    function spawnTitan(isBoss = false, customPos = null) {
+      const scale = isBoss ? 2.15 : 1.0 + Math.random() * 0.4;
+      const g = new THREE.Group();
+      const mat = isBoss ? bossSkinMat : titanSkinMat;
+
+      // Legs
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 1.1), mat);
+      legL.position.set(-0.8, 1.9, 0);
+      g.add(legL);
+
+      const legR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 1.1), mat);
+      legR.position.set(0.8, 1.9, 0);
+      g.add(legR);
+
+      // Torso
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(2.8, 4.2, 1.6), mat);
+      torso.position.y = 5.8;
+      g.add(torso);
+
+      // Arms
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.8, 0.95), mat);
+      armL.position.set(-2.0, 5.8, 0);
+      g.add(armL);
+
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.8, 0.95), mat);
+      armR.position.set(2.0, 5.8, 0);
+      g.add(armR);
+
+      // Head & glowing nape weakpoint
+      const head = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.8, 1.7), mat);
+      head.position.y = 8.9;
+      g.add(head);
+
+      const eyeMat = new THREE.MeshBasicMaterial({ color: isBoss ? 0xef4444 : 0x111827 });
+      const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.1), eyeMat);
+      eyeL.position.set(-0.4, 9.1, 0.86);
+      g.add(eyeL);
+      const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.1), eyeMat);
+      eyeR.position.set(0.4, 9.1, 0.86);
+      g.add(eyeR);
+
+      g.scale.setScalar(scale);
+
+      const px = customPos ? customPos.x : (Math.random() - 0.5) * 60;
+      const pz = customPos ? customPos.z : -30 + Math.random() * 32;
+      g.position.set(px, 0, pz);
+
+      scene.add(g);
+      solidMeshes.push(torso);
+
+      const titanObj = {
+        group: g,
+        torso,
+        isBoss,
+        hp: isBoss ? 3 : 1,
+        angle: Math.random() * Math.PI * 2,
+        speed: isBoss ? 1.8 : 2.5 + Math.random() * 1.4,
+        walkPhase: Math.random() * Math.PI * 2
+      };
+      titans.push(titanObj);
+      updateHudStats();
+    }
+
+    // Initial Titans + 1 Huge Boss Titan
+    spawnTitan(false, new THREE.Vector3(-8, 0, -4));
+    spawnTitan(false, new THREE.Vector3(11, 0, -8));
+    spawnTitan(false, new THREE.Vector3(-14, 0, -25));
+    spawnTitan(true, new THREE.Vector3(4, 0, -32));
+
+    // -------------------------------------------------------------------------
+    // Game State, Quests & Mod Menu Flags
+    // -------------------------------------------------------------------------
+    let kills = 0;
+    let isTitanForm = false;
+    let killsAsTitan = 0;
+    let bossKilled = false;
+
+    const mods = {
+      speedBoost: false,
+      lowGravity: false,
+      infiniteRange: false,
+      autoKill: false
+    };
+
+    const questsListEl = document.getElementById('quests-list');
+    function renderQuests() {
+      const quests = [
+        { label: 'Kill 1 Titan', done: kills >= 1 },
+        { label: 'Kill 5 Titans', done: kills >= 5 },
+        { label: 'Kill a Titan as a Titan', done: killsAsTitan >= 1 },
+        { label: 'Kill a huge boss (Titan)', done: bossKilled },
+        { label: 'Kill 25 Titans', done: kills >= 25 }
+      ];
+      questsListEl.innerHTML = quests.map(q =>
+        `<div class="quest-item ${q.done ? 'done' : ''}">
+          <span>${q.label}</span>
+          <span>${q.done ? 'DONE' : '0/1'}</span>
+        </div>`
+      ).join('');
+    }
+
+    function updateHudStats() {
+      hudKillsEl.textContent = `Kills: ${kills}`;
+      hudTitansEl.textContent = `Titans: ${titans.length}`;
+      hudModeEl.textContent = isTitanForm ? 'TITAN' : 'Human';
+      renderQuests();
+    }
+    updateHudStats();
+
+    function killTitan(index) {
+      const t = titans[index];
+      if (!t) return;
+      scene.remove(t.group);
+      const smIdx = solidMeshes.indexOf(t.torso);
+      if (smIdx > -1) solidMeshes.splice(smIdx, 1);
+      titans.splice(index, 1);
+
+      kills++;
+      if (isTitanForm) killsAsTitan++;
+      if (t.isBoss) {
+        bossKilled = true;
+        showToast('Huge Boss Titan DEFEATED!');
+      } else {
+        showToast(isTitanForm ? 'Titan crushed in Titan form!' : 'Titan slain!');
+      }
+      updateHudStats();
+    }
+
+    // -------------------------------------------------------------------------
+    // Player Physics (Less sticky: slide momentum, light swing, full wall grip)
+    // -------------------------------------------------------------------------
+    const velocity = new THREE.Vector3();
+    let yaw = 0;
+    let pitch = 0;
+    let isGrounded = true;
+    let isWalkingBtn = false;
+    let isGrappling = false;
+    const grappleTarget = new THREE.Vector3();
+
+    const keys = {};
+    const raycaster = new THREE.Raycaster();
+    const centerNDC = new THREE.Vector2(0, 0);
+    const tempVec = new THREE.Vector3();
+    const forwardVec = new THREE.Vector3();
+    const rightVec = new THREE.Vector3();
+    const leftHandWorld = new THREE.Vector3();
+    const rightHandWorld = new THREE.Vector3();
+
+    function getAimPoint() {
+      raycaster.setFromCamera(centerNDC, camera);
+      raycaster.far = mods.infiniteRange ? 300 : 85;
+      const hits = raycaster.intersectObjects(solidMeshes, false);
+      if (hits.length > 0) return hits[0].point;
+      return raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(mods.infiniteRange ? 180 : 50));
+    }
+
+    function startGrapple() {
+      const target = getAimPoint();
+      grappleTarget.copy(target);
+      isGrappling = true;
+      leftLine.visible = true;
+      rightLine.visible = true;
+      // Initial light burst forward
+      const pullDir = grappleTarget.clone().sub(playerRig.position).normalize();
+      velocity.add(pullDir.multiplyScalar(7));
+    }
+
+    function stopGrapple() {
+      isGrappling = false;
+      leftLine.visible = false;
+      rightLine.visible = false;
+      // Quick release while preserving forward momentum
+    }
+
+    function toggleTitanForm() {
+      isTitanForm = !isTitanForm;
+      const btn = document.getElementById('btn-bite');
+      btn.classList.toggle('titan-active', isTitanForm);
+      titanAuraEl.classList.toggle('active', isTitanForm);
+      showToast(isTitanForm ? 'TITAN SHIFT ACTIVATED!' : 'Returned to Human form');
+      updateHudStats();
+    }
+
+    function toggleSheathe() {
+      bladesSheathed = !bladesSheathed;
+      leftHand.bladeGroup.visible = !bladesSheathed;
+      rightHand.bladeGroup.visible = !bladesSheathed;
+      document.getElementById('btn-sheathe').classList.toggle('active', bladesSheathed);
+      showToast(bladesSheathed ? 'Blades sheathed' : 'Blades drawn');
+    }
+
+    function doJump() {
+      if (isGrounded || velocity.y === 0) {
+        velocity.y = mods.lowGravity ? 11.5 : 8.5;
+        isGrounded = false;
+      } else {
+        // Wall jump boost
+        velocity.y = Math.max(velocity.y, 7.2);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Controls: Keyboard, Mouse Drag, Touch Drag, and HUD Buttons
+    // -------------------------------------------------------------------------
+    window.addEventListener('keydown', (e) => {
+      const code = e.code;
+      keys[code] = true;
+      if (code === 'Space') doJump();
+      if (code === 'KeyB') toggleTitanForm();
+      if ((code === 'ShiftLeft' || code === 'KeyG') && !isGrappling) startGrapple();
+    });
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+      if (e.code === 'ShiftLeft' || e.code === 'KeyG') stopGrapple();
+    });
+
+    // Touch & mouse look on canvas
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && e.pointerType === 'mouse' && document.pointerLockElement === renderer.domElement) {
+        startGrapple();
+        return;
+      }
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (document.pointerLockElement === renderer.domElement) {
+        yaw -= e.movementX * 0.0025;
+        pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.0025));
+        return;
+      }
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      yaw -= dx * 0.0055;
+      pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.0055));
+    });
+    window.addEventListener('pointerup', () => {
+      dragging = false;
+      if (document.pointerLockElement === renderer.domElement) stopGrapple();
+    });
+
+    // Bottom HUD Button bindings
+    document.getElementById('btn-vr').addEventListener('click', async () => {
+      if (navigator.xr) {
+        try {
+          const supported = await navigator.xr.isSessionSupported('immersive-vr');
+          if (supported) {
+            const session = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor'] });
+            renderer.xr.setSession(session);
+            showToast('Entering WebXR VR session...');
+            return;
+          }
+        } catch (err) {
+          showToast('WebXR unavailable on this browser/device');
+          return;
+        }
+      }
+      showToast('WebXR not supported on this device');
+    });
+
+    const btnWalk = document.getElementById('btn-walk');
+    btnWalk.addEventListener('click', () => {
+      isWalkingBtn = !isWalkingBtn;
+      btnWalk.classList.toggle('active', isWalkingBtn);
+    });
+
+    document.getElementById('btn-jump').addEventListener('click', doJump);
+
+    const btnGrapple = document.getElementById('btn-grapple');
+    btnGrapple.addEventListener('pointerdown', (e) => { e.preventDefault(); startGrapple(); btnGrapple.classList.add('active'); });
+    btnGrapple.addEventListener('pointerup', () => { stopGrapple(); btnGrapple.classList.remove('active'); });
+    btnGrapple.addEventListener('pointerleave', () => { if (isGrappling) { stopGrapple(); btnGrapple.classList.remove('active'); } });
+
+    document.getElementById('btn-sheathe').addEventListener('click', toggleSheathe);
+    document.getElementById('btn-bite').addEventListener('click', toggleTitanForm);
+
+    const questsPanel = document.getElementById('quests-panel');
+    const modPanel = document.getElementById('mod-panel');
+    document.getElementById('btn-quests').addEventListener('click', () => {
+      renderQuests();
+      questsPanel.classList.toggle('open');
+      modPanel.classList.remove('open');
+    });
+    document.getElementById('close-quests').addEventListener('click', () => questsPanel.classList.remove('open'));
+
+    document.getElementById('btn-mod').addEventListener('click', () => {
+      modPanel.classList.toggle('open');
+      questsPanel.classList.remove('open');
+    });
+    document.getElementById('close-mod').addEventListener('click', () => modPanel.classList.remove('open'));
+
+    function bindModToggle(id, key) {
+      const el = document.getElementById(id);
+      el.addEventListener('click', () => {
+        mods[key] = !mods[key];
+        el.textContent = mods[key] ? 'ON' : 'OFF';
+        el.classList.toggle('on', mods[key]);
+      });
+    }
+    bindModToggle('mod-speed', 'speedBoost');
+    bindModToggle('mod-gravity', 'lowGravity');
+    bindModToggle('mod-range', 'infiniteRange');
+    bindModToggle('mod-autokill', 'autoKill');
+
+    document.getElementById('mod-reset').addEventListener('click', () => {
+      playerRig.position.copy(START_POS);
+      velocity.set(0, 0, 0);
+      yaw = 0; pitch = 0;
+      showToast('Position reset to ApeOS alcove');
+    });
+
+    document.getElementById('mod-spawn').addEventListener('click', () => {
+      spawnTitan(Math.random() < 0.25);
+      showToast('New Titan spawned in the plaza!');
+    });
+
+    // Resize handling
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // -------------------------------------------------------------------------
+    // Main Game Loop
+    // -------------------------------------------------------------------------
+    const clock = new THREE.Clock();
+
+    function animate() {
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Update camera rotation (non-XR)
+      if (!renderer.xr.isPresenting) {
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = yaw;
+        camera.rotation.x = pitch;
+      }
+
+      // Compute horizontal directions
+      forwardVec.set(-Math.sin(yaw), 0, -Math.cos(yaw)).normalize();
+      rightVec.set(Math.cos(yaw), 0, -Math.sin(yaw)).normalize();
+
+      const moveSpeed = (mods.speedBoost ? 22 : 12.5) * (isTitanForm ? 1.35 : 1);
+      const inputDir = new THREE.Vector3();
+      if (keys['KeyW'] || keys['ArrowUp'] || isWalkingBtn) inputDir.add(forwardVec);
+      if (keys['KeyS'] || keys['ArrowDown']) inputDir.sub(forwardVec);
+      if (keys['KeyD'] || keys['ArrowRight']) inputDir.add(rightVec);
+      if (keys['KeyA'] || keys['ArrowLeft']) inputDir.sub(rightVec);
+
+      if (inputDir.lengthSq() > 0) {
+        inputDir.normalize();
+        velocity.x += inputDir.x * moveSpeed * dt * 3.8;
+        velocity.z += inputDir.z * moveSpeed * dt * 3.8;
+      }
+
+      // Ground slide/glide damping (less sticky than instant stop)
+      const damping = isGrounded ? 0.91 : 0.985;
+      velocity.x *= damping;
+      velocity.z *= damping;
+
+      // Light-swing ODM Grapple physics
+      if (isGrappling) {
+        const toTarget = tempVec.copy(grappleTarget).sub(playerRig.position);
+        const dist = toTarget.length();
+        if (dist > 1.8) {
+          toTarget.normalize();
+          const pullStrength = mods.speedBoost ? 38 : 26;
+          velocity.addScaledVector(toTarget, pullStrength * dt);
+        } else {
+          stopGrapple();
+        }
+      }
+
+      // Gravity
+      const gravity = mods.lowGravity ? -7.5 : -19.5;
+      velocity.y += gravity * dt;
+
+      // Apply movement
+      playerRig.position.addScaledVector(velocity, dt);
+
+      // Wall collision & full grip climbing
+      let touchingWall = false;
+      const pRadius = 0.65;
+      for (let i = 0; i < wallColliders.length; i++) {
+        const box = wallColliders[i];
+        if (
+          playerRig.position.y < box.max.y &&
+          playerRig.position.y + 1.5 > box.min.y &&
+          playerRig.position.x + pRadius > box.min.x &&
+          playerRig.position.x - pRadius < box.max.x &&
+          playerRig.position.z + pRadius > box.min.z &&
+          playerRig.position.z - pRadius < box.max.z
+        ) {
+          touchingWall = true;
+          // Push out gently horizontally
+          const cx = (box.min.x + box.max.x) / 2;
+          const cz = (box.min.z + box.max.z) / 2;
+          const dx = playerRig.position.x - cx;
+          const dz = playerRig.position.z - cz;
+          if (Math.abs(dx) > Math.abs(dz)) {
+            playerRig.position.x = dx > 0 ? box.max.x + pRadius : box.min.x - pRadius;
+          } else {
+            playerRig.position.z = dz > 0 ? box.max.z + pRadius : box.min.z - pRadius;
+          }
+          // Full wall grip: allow climbing upward when moving toward wall or jumping
+          if (velocity.y < 0) velocity.y *= 0.25;
+        }
+      }
+      if (touchingWall && (keys['KeyW'] || isWalkingBtn)) {
+        velocity.y = Math.max(velocity.y, 4.2);
+      }
+
+      // Eye height / floor collision
+      const targetHeight = isTitanForm ? 4.4 : 1.7;
+      if (playerRig.position.y <= targetHeight) {
+        playerRig.position.y = targetHeight;
+        velocity.y = Math.max(0, velocity.y);
+        isGrounded = true;
+      } else {
+        isGrounded = false;
+      }
+
+      // Update green breadcrumb markers projecting from both hands
+      leftHand.handGroup.getWorldPosition(leftHandWorld);
+      rightHand.handGroup.getWorldPosition(rightHandWorld);
+      const aimPoint = isGrappling ? grappleTarget : getAimPoint();
+
+      for (let i = 0; i < MARKER_COUNT; i++) {
+        const t = (i + 1) / (MARKER_COUNT + 1);
+        leftMarkers[i].position.lerpVectors(leftHandWorld, aimPoint, t * 0.45);
+        rightMarkers[i].position.lerpVectors(rightHandWorld, aimPoint, t * 0.45);
+      }
+
+      if (isGrappling) {
+        leftLineGeo.setFromPoints([leftHandWorld, grappleTarget]);
+        rightLineGeo.setFromPoints([rightHandWorld, grappleTarget]);
+      }
+
+      // Animate & check Titans
+      for (let i = titans.length - 1; i >= 0; i--) {
+        const t = titans[i];
+        t.walkPhase += dt * 3.5;
+        t.angle += (Math.random() - 0.5) * dt * 0.8;
+        t.group.position.x += Math.sin(t.angle) * t.speed * dt;
+        t.group.position.z += Math.cos(t.angle) * t.speed * dt;
+        t.group.rotation.y = t.angle;
+        // Keep titans inside town bounds
+        t.group.position.x = Math.max(-46, Math.min(46, t.group.position.x));
+        t.group.position.z = Math.max(-46, Math.min(18, t.group.position.z));
+
+        const distToPlayer = t.group.position.distanceTo(playerRig.position);
+        const killRange = mods.autoKill ? 15 : (isTitanForm ? 9.5 : 6.8);
+        if (distToPlayer < killRange && (!bladesSheathed || isTitanForm || mods.autoKill)) {
+          killTitan(i);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    renderer.setAnimationLoop(animate);
+  </script>
+</body>
+</html>
